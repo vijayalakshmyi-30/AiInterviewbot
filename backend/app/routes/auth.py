@@ -23,8 +23,14 @@ def signup(user: UserCreate, db: Session = Depends(get_db)):
             detail="Email already registered"
         )
 
-    # Hash password
-    hashed_pw = hash_password(user.password)
+    # Validate password length for bcrypt
+    try:
+        hashed_pw = hash_password(user.password)
+    except ValueError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(e)
+        )
 
     # Create user object
     new_user = User(

@@ -1,20 +1,46 @@
-from passlib.context import CryptContext
 from datetime import datetime, timedelta
 from jose import jwt
 import os
+import bcrypt
+import hashlib
 
-# Password hashing
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+# Password hashing using direct bcrypt with optional SHA-256 prehashing for
+# inputs longer than 72 bytes. This preserves compatibility by attempting a
+# direct bcrypt check first, then a prehashed check.
 
 SECRET_KEY = os.getenv("SECRET_KEY")
 ALGORITHM = os.getenv("ALGORITHM")
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES"))
 
+
+def _maybe_prehash(password: bytes) -> bytes:
+    if len(password) > 72:
+        return hashlib.sha256(password).digest()
+    return password
+
+
 def hash_password(password: str) -> str:
-    return pwd_context.hash(password)
+    pw_bytes = password.encode("utf-8")
+    to_hash = _maybe_prehash(pw_bytes)
+    hashed = bcrypt.hashpw(to_hash, bcrypt.gensalt())
+    return hashed.decode("utf-8")
+
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return pwd_context.verify(plain_password, hashed_password)
+    pw_bytes = plain_password.encode("utf-8")
+    hashed_bytes = hashed_password.encode("utf-8")
+
+    try:
+        if bcrypt.checkpw(pw_bytes, hashed_bytes):
+            return True
+    except Exception:
+        pass
+
+    try:
+        pre = _maybe_prehash(pw_bytes)
+        return bcrypt.checkpw(pre, hashed_bytes)
+    except Exception:
+        return False
 
 def create_access_token(data: dict):
     to_encode = data.copy()
